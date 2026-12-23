@@ -13,10 +13,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, ".env") });
 
+// Authentication and database startup must not depend on Gemini being configured.
 const REQUIRED_ENV_VARS = [
     { name: "MONGODB_URL", hint: "MongoDB Atlas connection string" },
     { name: "JWT_SECRET", hint: "Secret key for signing JWT auth tokens" },
-    { name: "GEMINI_API_URL", hint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=YOUR_API_KEY" },
 ];
 
 const missingEnvVars = REQUIRED_ENV_VARS.filter(
