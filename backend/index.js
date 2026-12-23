@@ -5,7 +5,6 @@ import authRouter from "./routes/auth.routes.js"
 import userRouter from "./routes/user.routes.js"
 import cookieParser from "cookie-parser"
 import cors from "cors"
-import geminiResponse from "./gemini.js"
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -36,24 +35,25 @@ if (missingEnvVars.length > 0) {
 const app = express()
 app.set("trust proxy", 1)
 
-// cors is use to connect frontend and backend
+// Allow only the production frontend and local development origins.
+const allowedOrigins = new Set([
+    process.env.FRONTEND_URL,
+    "https://voice-enabled-virtual-assistant.vercel.app",
+].filter(Boolean));
+
 app.use(cors({
-    origin: function (origin, callback) {
-        const allowedOrigins = [
-            process.env.FRONTEND_URL,
-            "https://virtualassistant-03vg.onrender.com",
-            "https://voice-enabled-virtual-assistant-tlmt.onrender.com",
-            "https://voice-enabled-virtual-assistant.vercel.app",
-            "https://voice-enabled-virtual-assistant-production.up.railway.app"
-        ];
-        // Allow any localhost port, vercel apps, railway apps, render apps, or specific allowed origins
-        if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || /^https:\/\/.*\.vercel\.app$/.test(origin) || /^https:\/\/.*\.onrender\.com$/.test(origin) || /^https:\/\/.*\.up\.railway\.app$/.test(origin) || allowedOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
-            callback(new Error('Not allowed by CORS'));
+    origin(origin, callback) {
+        const isLocalDevelopment = /^http:\/\/localhost(?::\d+)?$/.test(origin || "") ||
+            /^http:\/\/127\.0\.0\.1(?::\d+)?$/.test(origin || "");
+
+        if (!origin || allowedOrigins.has(origin) || isLocalDevelopment) {
+            return callback(null, true);
         }
+        return callback(new Error("Not allowed by CORS"));
     },
-    credentials: true
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
 }))
 
 const PORT = process.env.PORT || 5000
@@ -89,31 +89,12 @@ app.get("/api/health", async (req, res) => {
 
 
 
-app.get("/", async (req, res) => {
-    try {
-        const { prompt, assistantName, userName } = req.query;
-
-        let result = await geminiResponse(prompt, assistantName, userName);
-
-        // If Gemini wrapped JSON in ```json ... ```
-        if (typeof result === "string") {
-            result = result.replace(/```json|```/g, "").trim();
-        }
-
-        // Parse safely
-        let parsed;
-        try {
-            parsed = JSON.parse(result);
-        } catch {
-            return res.status(400).json({ error: "Invalid JSON from Gemini", raw: result });
-        }
-
-        res.json(parsed);
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Something went wrong" });
-    }
+// Public root route is informational only; AI requests must use the authenticated user route.
+app.get("/", (_req, res) => {
+    res.status(200).json({
+        message: "Voice-Enabled Virtual Assistant API",
+        health: "/api/health",
+    });
 });
 
 
