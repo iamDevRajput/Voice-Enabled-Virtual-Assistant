@@ -4,8 +4,22 @@ const geminiResponse = async (command, assistantName, userName) => {
 
   try {
 
-    const apiUrl = process.env.GEMINI_API_URL;
-    
+    const configuredApiUrl = process.env.GEMINI_API_URL;
+    if (!configuredApiUrl) {
+      throw new Error("GEMINI_API_URL is not configured");
+    }
+
+    // Prefer the dedicated secret. The URL query fallback keeps older deployments
+    // working until GEMINI_API_KEY is configured in the hosting environment.
+    const apiUrl = new URL(configuredApiUrl);
+    const apiKey = process.env.GEMINI_API_KEY?.trim() || apiUrl.searchParams.get("key");
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not configured");
+    }
+
+    // Send the key in a header instead of the URL to reduce accidental log exposure.
+    apiUrl.searchParams.delete("key");
+
     const prompt = `You are a virtual assistant named ${assistantName} created by ${userName}. 
     You are not Google. You will now behave like a voice-enabled assistant.
 
@@ -58,14 +72,16 @@ const geminiResponse = async (command, assistantName, userName) => {
     now your userInput- ${command}
     `;
 
-    const result = await axios.post(apiUrl, {
-
+    const result = await axios.post(apiUrl.toString(), {
       contents: [
         {
           parts: [{ text: prompt }],
         },
       ],
-
+    }, {
+      headers: {
+        "x-goog-api-key": apiKey,
+      },
     });
 
     return result.data.candidates[0].content.parts[0].text;
