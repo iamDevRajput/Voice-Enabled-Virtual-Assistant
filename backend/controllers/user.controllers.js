@@ -11,13 +11,14 @@ export const getCurrentUser = async (req, res) => {
     const user = await User.findById(userId).select("-password"); // isse user mil jayega aur usme se hum password hata ke return karayenge
 
     if (!user) {
-      return res.status(400).json({ message: "user not found" });
+      return res.status(404).json({ message: "User not found" });
     }
 
     return res.status(200).json(user);
 
   } catch (error) {
-    return res.status(400).json({ message: "get current user error" });
+    console.error("Failed to load current user:", { name: error?.name, code: error?.code });
+    return res.status(500).json({ message: "Unable to load user profile" });
   }
 };
 
@@ -46,12 +47,17 @@ export const updateAssistant = async (req, res) => {
         motionIntensity,
         ambientPreset
       },
-      { new: true }
+      { new: true, runValidators: true }
     ).select("-password");
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
 
     return res.status(200).json(user);
   } catch (error) {
-    return res.status(400).json({ message: "updateAssistantError user error" });
+    console.error("Failed to update assistant:", { name: error?.name, code: error?.code });
+    return res.status(400).json({ message: "Unable to update assistant settings" });
   }
 };
 
@@ -61,12 +67,19 @@ export const updateAssistant = async (req, res) => {
 export const askToAssistant = async (req, res) => {
   try {
 
-    const { command } = req.body;
+    const command = typeof req.body?.command === "string" ? req.body.command.trim() : "";
+
+    if (!command || command.length > 4000) {
+      return res.status(400).json({ response: "Please provide a command under 4000 characters." });
+    }
 
     const user = await User.findById(req.userId);
+    if (!user) {
+      return res.status(404).json({ response: "User not found. Please sign in again." });
+    }
 
     user.history.push(command);
-    user.save();
+    await user.save();
 
     const userName = user.name;
     const assistantName = user.assistantName;
@@ -82,7 +95,6 @@ export const askToAssistant = async (req, res) => {
       return res.status(400).json({ response: "sorry, i can't understand" });
     }
     const gemResult = JSON.parse(jsonMatch[0]);
-    console.log(gemResult);
     const type = gemResult.type;
 
     switch (type) {
@@ -137,12 +149,14 @@ export const askToAssistant = async (req, res) => {
     }
 
   } catch (error) {
-    console.error("🔴 Step X [askToAssistant] Fatal error:", error);
+    console.error("Assistant request failed:", {
+      name: error?.name,
+      code: error?.code,
+    });
     return res.status(500).json({
       success: false,
       error: "AssistantError",
       message: "Something went wrong while asking the assistant.",
-      details: error.message || "Internal server error",
     });
   }
 };
