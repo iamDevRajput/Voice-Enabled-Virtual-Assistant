@@ -1,6 +1,6 @@
 import express from "express"
 import dotenv from "dotenv"
-import connectDb from "./config/db.js"
+import connectDb, { checkDbHealth, isDbConnected } from "./config/db.js"
 import authRouter from "./routes/auth.routes.js"
 import userRouter from "./routes/user.routes.js"
 import cookieParser from "cookie-parser"
@@ -14,14 +14,27 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, ".env") });
 
-if (!process.env.GEMINI_API_URL || process.env.GEMINI_API_URL.trim() === "") {
+const REQUIRED_ENV_VARS = [
+    { name: "MONGODB_URL", hint: "MongoDB Atlas connection string" },
+    { name: "JWT_SECRET", hint: "Secret key for signing JWT auth tokens" },
+    { name: "GEMINI_API_URL", hint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=YOUR_API_KEY" },
+];
+
+const missingEnvVars = REQUIRED_ENV_VARS.filter(
+    ({ name }) => !process.env[name] || process.env[name].trim() === ""
+);
+
+if (missingEnvVars.length > 0) {
     console.error("\n❌ CRITICAL STARTUP ERROR ❌");
-    console.error("GEMINI_API_URL is missing or empty in your backend/.env file.");
-    console.error("Please add your Gemini API URL to the .env file before starting the server.");
-    console.error("Example: GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=YOUR_API_KEY\n");
+    for (const { name, hint } of missingEnvVars) {
+        console.error(`Missing or empty environment variable: ${name} (${hint})`);
+    }
+    console.error("Please configure all required environment variables before starting the server.\n");
     process.exit(1);
 }
+
 const app = express()
+app.set("trust proxy", 1)
 
 // cors is use to connect frontend and backend
 app.use(cors({
@@ -59,7 +72,19 @@ app.use("/api/user", userRouter) // whenever a request starts with this path( /a
 
 // ✅ Test route to check if backend is running
 app.get("/api/test", (req, res) => {
-  res.json({ message: "Backend is working 🚀" });
+  const dbConnected = isDbConnected();
+  res.status(dbConnected ? 200 : 503).json({
+    message: "Backend is working 🚀",
+    database: dbConnected ? "connected" : "disconnected",
+  });
+});
+
+app.get("/api/health", async (req, res) => {
+  const healthy = await checkDbHealth();
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? "ok" : "error",
+    database: healthy ? "connected" : "disconnected",
+  });
 });
 
 
@@ -93,8 +118,17 @@ app.get("/", async (req, res) => {
 
 
 
-app.listen(PORT, () => {
-    connectDb()
-    console.log(`Server is running on port ${PORT}`)
-})
+const startServer = async () => {
+    try {
+        await connectDb();
+        app.listen(PORT, () => {
+            console.log(`Server is running on port ${PORT}`);
+        });
+    } catch (error) {
+        console.error("Failed to start server due to database connection error:", error.message);
+        process.exit(1);
+    }
+};
+
+startServer();
 
