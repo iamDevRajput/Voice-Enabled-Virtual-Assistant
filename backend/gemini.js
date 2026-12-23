@@ -71,7 +71,12 @@ const geminiResponse = async (command, assistantName, userName) => {
     return result.data.candidates[0].content.parts[0].text;
 
   } catch (error) {
-    console.log(error);
+    // Never log the full Axios error: its config can contain the Gemini API key in the request URL.
+    console.error("Gemini API request failed:", {
+      status: error?.response?.status ?? null,
+      code: error?.code ?? "UNKNOWN",
+    });
+    return null;
   }
 };
 
