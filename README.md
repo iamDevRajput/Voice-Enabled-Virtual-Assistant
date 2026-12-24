@@ -85,6 +85,8 @@ flowchart LR
 - **Live Application**: [https://voice-enabled-virtual-assistant.vercel.app](https://voice-enabled-virtual-assistant.vercel.app)
 - **Main Flows**: `/signup` → `/signin` → `/customize` (assistant persona & avatar) → `/` (voice interaction workspace)
 
+![Voice-Enabled Virtual Assistant](docs/screenshot.png)
+
 ---
 
 ## 8. Installation and Setup
